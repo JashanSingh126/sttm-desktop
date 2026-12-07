@@ -15,7 +15,7 @@ REPO_URL="https://github.com/JashanSingh126/sttm-desktop.git"
 BASE="$HOME/personal/sttm-desktop"
 DIR="$HOME/personal/sttm-preview-build"   # our own folder; never an existing one
 STATE="$HOME/.sttm-preview"
-PROFILE="$HOME/personal/sttm-usertest-profile"
+PROFILE="$HOME/personal/sttm-preview-profile"   # its own: STTM runs one instance per profile
 PORT=9466
 mkdir -p "$STATE"
 BRANCH=$(cat "$STATE/branch" 2>/dev/null || echo translit-gear-preview)
