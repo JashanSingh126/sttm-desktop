@@ -2,7 +2,7 @@
 # sttm-preview: open the latest STTM preview build that Jashan's Mac pushed, on this Mac.
 #
 #   sttm-preview            fetch the newest preview (if any), build it if needed, and open it
-#   sttm-preview --check    (run by launchd every 5 min) fetch + build in the background, notify when ready
+#   sttm-preview --check    (run by launchd every 5 min) fetch + build a new preview, then open it
 #   sttm-preview --stop     close the preview app
 #   sttm-preview --branch B use another preview branch (saved for next time)
 #
@@ -98,12 +98,18 @@ case "${1:-}" in
     tsha=$(git ls-remote "$REPO_URL" refs/heads/preview-tools 2>/dev/null | cut -f1)   # by commit: raw branch URLs are cached
     if [ -n "$tsha" ] && curl -fsSL "https://raw.githubusercontent.com/JashanSingh126/sttm-desktop/$tsha/sttm-preview" -o "$STATE/new" 2>/dev/null \
       && head -1 "$STATE/new" | grep -q '^#!/bin/bash' && ! cmp -s "$STATE/new" "$self"; then
-      cp "$STATE/new" "$self" && chmod +x "$self" && log "updated sttm-preview"
+      cp "$STATE/new" "$self" && chmod +x "$self" && log "updated sttm-preview" && exec "$self" --check
     fi
     sha=$(remote_sha); [ -z "$sha" ] && exit 0
     [ "$sha" = "$(cat "$STATE/built.sha" 2>/dev/null)" ] && exit 0
     update; rc=$?; [ $rc -eq 2 ] && exit 1
-    if build; then notify "New build ready: $(cat "$STATE/built.msg"). Type sttm-preview to open."; else notify "A new build failed to build. Tell Claude."; fi
+    # Each new build opens by itself (in the background, right-hand monitor, never taking focus),
+    # replacing the preview that was open. Set STTM_PREVIEW_AUTO_OPEN=0 in ~/.sttm-preview/env to only notify.
+    AUTO=1; [ -f "$STATE/env" ] && . "$STATE/env"; AUTO=${STTM_PREVIEW_AUTO_OPEN:-$AUTO}
+    if build; then
+      if [ "$AUTO" = 1 ]; then open_app; notify "Opened new build: $(cat "$STATE/built.msg")"
+      else notify "New build ready: $(cat "$STATE/built.msg"). Type sttm-preview to open."; fi
+    else notify "A new build failed to build. Tell Claude."; fi
     exit 0 ;;
 esac
 
