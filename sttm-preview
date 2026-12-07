@@ -58,7 +58,9 @@ build() {
   if (cd "$DIR" && nice -n 10 npm run -s build:local > "$STATE/build.log" 2>&1); then
     echo "$sha" > "$STATE/built.sha"; git -C "$DIR" log -1 --format=%s > "$STATE/built.msg"; return 0
   fi
-  log "build failed, see $STATE/build.log"; return 1
+  log "build failed, see $STATE/build.log"
+  { echo "--- node $(node -v 2>&1) / npm $(npm -v 2>&1) / node_modules: $(ls -d "$BASE/node_modules" 2>&1)"; tail -25 "$STATE/build.log"; } >&2
+  return 1
 }
 
 open_app() {
