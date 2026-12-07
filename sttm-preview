@@ -1,0 +1,88 @@
+#!/bin/bash
+# sttm-preview: open the latest STTM preview build that Jashan's Mac pushed, on this Mac.
+#
+#   sttm-preview            fetch the newest preview (if any), build it if needed, and open it
+#   sttm-preview --check    (run by launchd every 5 min) fetch + build in the background, notify when ready
+#   sttm-preview --stop     close the preview app
+#   sttm-preview --branch B use another preview branch (saved for next time)
+#
+# Code lives in a separate worktree (~/personal/sttm-preview) that shares node_modules with
+# ~/personal/sttm-desktop, so nothing in your own checkouts changes. The app opens in the background
+# on the right-hand monitor (quiet-launch owner mode) and never takes focus.
+set -uo pipefail
+
+REPO_URL="https://github.com/JashanSingh126/sttm-desktop.git"
+BASE="$HOME/personal/sttm-desktop"
+DIR="$HOME/personal/sttm-preview"
+STATE="$HOME/.sttm-preview"
+PROFILE="$HOME/personal/sttm-usertest-profile"
+PORT=9466
+mkdir -p "$STATE"
+BRANCH=$(cat "$STATE/branch" 2>/dev/null || echo translit-gear-preview)
+
+for n in /opt/homebrew/opt/node@18/bin /usr/local/opt/node@18/bin; do [ -d "$n" ] && PATH="$n:$PATH"; done
+export PATH
+
+log() { echo "[sttm-preview] $*"; echo "$(date '+%F %T') $*" >> "$STATE/log.txt"; }
+notify() { osascript -e "display notification \"$1\" with title \"STTM preview\" sound name \"Glass\"" >/dev/null 2>&1 || true; }
+
+stop_app() {
+  local pid; pid=$(cat "$STATE/app.pid" 2>/dev/null || true)
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then kill "$pid"; sleep 1; fi
+  rm -f "$STATE/app.pid"
+}
+
+remote_sha() { git ls-remote "$REPO_URL" "refs/heads/$BRANCH" 2>/dev/null | cut -f1; }
+
+update() {   # fetch and check out the newest preview; returns 0 when the checkout changed
+  [ -d "$BASE/.git" ] || [ -f "$BASE/.git" ] || { log "missing $BASE (your sttm-desktop checkout)"; return 2; }
+  git -C "$BASE" fetch -q --force "$REPO_URL" "refs/heads/$BRANCH:refs/remotes/sttm-preview/$BRANCH" || { log "fetch failed"; return 2; }
+  local want; want=$(git -C "$BASE" rev-parse "refs/remotes/sttm-preview/$BRANCH")
+  if [ ! -e "$DIR/.git" ]; then
+    git -C "$BASE" worktree add -q --detach "$DIR" "$want" || { log "worktree add failed"; return 2; }
+  fi
+  [ -e "$DIR/node_modules" ] || ln -s "$BASE/node_modules" "$DIR/node_modules"
+  local have; have=$(git -C "$DIR" rev-parse HEAD)
+  [ "$have" = "$want" ] && [ -f "$STATE/built.sha" ] && [ "$(cat "$STATE/built.sha")" = "$want" ] && return 1
+  git -C "$DIR" checkout -q --force --detach "$want" || { log "checkout failed"; return 2; }
+  return 0
+}
+
+build() {
+  local sha; sha=$(git -C "$DIR" rev-parse HEAD)
+  log "building $BRANCH @ ${sha:0:8} (about a minute)"
+  if (cd "$DIR" && nice -n 10 npm run -s build:local > "$STATE/build.log" 2>&1); then
+    echo "$sha" > "$STATE/built.sha"; git -C "$DIR" log -1 --format=%s > "$STATE/built.msg"; return 0
+  fi
+  log "build failed, see $STATE/build.log"; return 1
+}
+
+open_app() {
+  stop_app
+  local pid
+  if [ -x "$HOME/personal/quiet-launch/launch.sh" ]; then
+    pid=$("$HOME/personal/quiet-launch/launch.sh" --owner "$DIR" "$PROFILE" "$PORT" | tail -1)
+  else
+    local el="$BASE/node_modules/electron/dist/Electron.app"
+    open -g -n -a "$el" --env NODE_ENV=development --args "$DIR" --user-data-dir="$PROFILE"
+    sleep 3; pid=$(pgrep -f "MacOS/Electron $DIR --user-data-dir=$PROFILE" | head -1 || true)
+  fi
+  [ -n "$pid" ] && echo "$pid" > "$STATE/app.pid"
+  log "opened ($(cat "$STATE/built.msg" 2>/dev/null))"
+}
+
+case "${1:-}" in
+  --branch) [ -n "${2:-}" ] && echo "$2" > "$STATE/branch" && BRANCH=$2; rm -f "$STATE/built.sha" ;;
+  --stop) stop_app; log "closed"; exit 0 ;;
+  --check)
+    sha=$(remote_sha); [ -z "$sha" ] && exit 0
+    [ "$sha" = "$(cat "$STATE/built.sha" 2>/dev/null)" ] && exit 0
+    update; rc=$?; [ $rc -eq 2 ] && exit 1
+    if build; then notify "New build ready: $(cat "$STATE/built.msg"). Type sttm-preview to open."; else notify "A new build failed to build. Tell Claude."; fi
+    exit 0 ;;
+esac
+
+update; rc=$?
+[ $rc -eq 2 ] && { echo "Could not get the preview. Details: $STATE/log.txt"; exit 1; }
+if [ $rc -eq 0 ]; then build || { echo "Build failed. Details: $STATE/build.log"; exit 1; }; fi
+open_app
