@@ -4,7 +4,8 @@
 # Installs the sttm-preview command, a 5-minute background check (launchd) that builds each new
 # preview and shows a notification, then opens the current preview once.
 set -euo pipefail
-RAW="https://raw.githubusercontent.com/JashanSingh126/sttm-desktop/preview-tools"
+SHA=$(git ls-remote https://github.com/JashanSingh126/sttm-desktop.git refs/heads/preview-tools | cut -f1)
+RAW="https://raw.githubusercontent.com/JashanSingh126/sttm-desktop/${SHA:-preview-tools}"   # by commit: branch URLs are cached
 BIN="$HOME/.local/bin"; mkdir -p "$BIN"
 curl -fsSL "$RAW/sttm-preview" -o "$BIN/sttm-preview"; chmod +x "$BIN/sttm-preview"
 

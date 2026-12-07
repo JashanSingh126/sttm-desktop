@@ -80,7 +80,8 @@ case "${1:-}" in
   --stop) stop_app; log "closed"; exit 0 ;;
   --check)
     self="$(command -v sttm-preview || echo "$0")"
-    if curl -fsSL "https://raw.githubusercontent.com/JashanSingh126/sttm-desktop/preview-tools/sttm-preview" -o "$STATE/new" 2>/dev/null \
+    tsha=$(git ls-remote "$REPO_URL" refs/heads/preview-tools 2>/dev/null | cut -f1)   # by commit: raw branch URLs are cached
+    if [ -n "$tsha" ] && curl -fsSL "https://raw.githubusercontent.com/JashanSingh126/sttm-desktop/$tsha/sttm-preview" -o "$STATE/new" 2>/dev/null \
       && head -1 "$STATE/new" | grep -q '^#!/bin/bash' && ! cmp -s "$STATE/new" "$self"; then
       cp "$STATE/new" "$self" && chmod +x "$self" && log "updated sttm-preview"
     fi
