@@ -36,6 +36,26 @@ find_npm() {
 find_npm || echo "[sttm-preview] could not find npm; open Terminal and run: which npm" >&2
 export PATH
 
+# Make the short command work in every Terminal: link it into Homebrew's bin (already on PATH).
+for d in /opt/homebrew/bin /usr/local/bin; do
+  if [ -d "$d" ] && [ -w "$d" ] && [ ! -e "$d/sttm-preview" ] && [ -x "$HOME/.local/bin/sttm-preview" ]; then
+    ln -s "$HOME/.local/bin/sttm-preview" "$d/sttm-preview" 2>/dev/null && break
+  fi
+done
+
+# One run at a time (the background check and a typed sttm-preview can start together).
+LOCK="$STATE/lock"
+take_lock() {
+  local i
+  for i in $(seq 1 120); do
+    if mkdir "$LOCK" 2>/dev/null; then echo $$ > "$LOCK/pid"; trap 'rm -rf "$LOCK"' EXIT; return 0; fi
+    # a lock left by a run that no longer exists is cleared
+    kill -0 "$(cat "$LOCK/pid" 2>/dev/null)" 2>/dev/null || rm -rf "$LOCK"
+    sleep 1
+  done
+  return 1
+}
+
 log() { echo "[sttm-preview] $*"; echo "$(date '+%F %T') $*" >> "$STATE/log.txt"; }
 notify() { osascript -e "display notification \"$1\" with title \"STTM preview\" sound name \"Glass\"" >/dev/null 2>&1 || true; }
 
@@ -90,6 +110,9 @@ open_app() {
   log "opened ($(cat "$STATE/built.msg" 2>/dev/null))"
 }
 
+[ "${1:-}" = --check ] && [ -d "$LOCK" ] && kill -0 "$(cat "$LOCK/pid" 2>/dev/null)" 2>/dev/null && exit 0
+take_lock || { echo "[sttm-preview] another run is still going; try again in a minute" >&2; exit 1; }
+
 case "${1:-}" in
   --branch) [ -n "${2:-}" ] && echo "$2" > "$STATE/branch" && BRANCH=$2; rm -f "$STATE/built.sha" ;;
   --stop) stop_app; log "closed"; exit 0 ;;
@@ -98,7 +121,7 @@ case "${1:-}" in
     tsha=$(git ls-remote "$REPO_URL" refs/heads/preview-tools 2>/dev/null | cut -f1)   # by commit: raw branch URLs are cached
     if [ -n "$tsha" ] && curl -fsSL "https://raw.githubusercontent.com/JashanSingh126/sttm-desktop/$tsha/sttm-preview" -o "$STATE/new" 2>/dev/null \
       && head -1 "$STATE/new" | grep -q '^#!/bin/bash' && ! cmp -s "$STATE/new" "$self"; then
-      cp "$STATE/new" "$self" && chmod +x "$self" && log "updated sttm-preview" && exec "$self" --check
+      cp "$STATE/new" "$self" && chmod +x "$self" && log "updated sttm-preview" && rm -rf "$LOCK" && exec "$self" --check
     fi
     sha=$(remote_sha); [ -z "$sha" ] && exit 0
     [ "$sha" = "$(cat "$STATE/built.sha" 2>/dev/null)" ] && exit 0
