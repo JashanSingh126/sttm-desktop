@@ -6,14 +6,14 @@
 #   sttm-preview --stop     close the preview app
 #   sttm-preview --branch B use another preview branch (saved for next time)
 #
-# Code lives in a separate worktree (~/personal/sttm-preview) that shares node_modules with
+# Code lives in a separate worktree (~/personal/sttm-preview-build) that shares node_modules with
 # ~/personal/sttm-desktop, so nothing in your own checkouts changes. The app opens in the background
 # on the right-hand monitor (quiet-launch owner mode) and never takes focus.
 set -uo pipefail
 
 REPO_URL="https://github.com/JashanSingh126/sttm-desktop.git"
 BASE="$HOME/personal/sttm-desktop"
-DIR="$HOME/personal/sttm-preview"
+DIR="$HOME/personal/sttm-preview-build"   # our own folder; never an existing one
 STATE="$HOME/.sttm-preview"
 PROFILE="$HOME/personal/sttm-usertest-profile"
 PORT=9466
@@ -38,8 +38,12 @@ update() {   # fetch and check out the newest preview; returns 0 when the checko
   [ -d "$BASE/.git" ] || [ -f "$BASE/.git" ] || { log "missing $BASE (your sttm-desktop checkout)"; return 2; }
   git -C "$BASE" fetch -q --force "$REPO_URL" "refs/heads/$BRANCH:refs/remotes/sttm-preview/$BRANCH" || { log "fetch failed"; return 2; }
   local want; want=$(git -C "$BASE" rev-parse "refs/remotes/sttm-preview/$BRANCH")
+  if [ -e "$DIR" ] && [ ! -e "$DIR/.sttm-preview-owned" ]; then
+    log "$DIR exists and was not made by sttm-preview; leaving it alone"; return 2
+  fi
   if [ ! -e "$DIR/.git" ]; then
     git -C "$BASE" worktree add -q --detach "$DIR" "$want" || { log "worktree add failed"; return 2; }
+    touch "$DIR/.sttm-preview-owned"
   fi
   [ -e "$DIR/node_modules" ] || ln -s "$BASE/node_modules" "$DIR/node_modules"
   local have; have=$(git -C "$DIR" rev-parse HEAD)
@@ -75,6 +79,11 @@ case "${1:-}" in
   --branch) [ -n "${2:-}" ] && echo "$2" > "$STATE/branch" && BRANCH=$2; rm -f "$STATE/built.sha" ;;
   --stop) stop_app; log "closed"; exit 0 ;;
   --check)
+    self="$(command -v sttm-preview || echo "$0")"
+    if curl -fsSL "https://raw.githubusercontent.com/JashanSingh126/sttm-desktop/preview-tools/sttm-preview" -o "$STATE/new" 2>/dev/null \
+      && head -1 "$STATE/new" | grep -q '^#!/bin/bash' && ! cmp -s "$STATE/new" "$self"; then
+      cp "$STATE/new" "$self" && chmod +x "$self" && log "updated sttm-preview"
+    fi
     sha=$(remote_sha); [ -z "$sha" ] && exit 0
     [ "$sha" = "$(cat "$STATE/built.sha" 2>/dev/null)" ] && exit 0
     update; rc=$?; [ $rc -eq 2 ] && exit 1
