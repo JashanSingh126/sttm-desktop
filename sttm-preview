@@ -20,7 +20,20 @@ PORT=9466
 mkdir -p "$STATE"
 BRANCH=$(cat "$STATE/branch" 2>/dev/null || echo translit-gear-preview)
 
-for n in /opt/homebrew/opt/node@18/bin /usr/local/opt/node@18/bin; do [ -d "$n" ] && PATH="$n:$PATH"; done
+# Find node/npm the way your Terminal does (nvm, Homebrew, Volta...): launchd and `curl | bash` start
+# with a bare PATH. The installer saves the folder your zsh uses; fall back to common places.
+find_npm() {
+  command -v npm >/dev/null 2>&1 && return 0
+  local d; d=$(cat "$STATE/node-bin" 2>/dev/null || true)
+  [ -n "$d" ] && [ -x "$d/npm" ] && { PATH="$d:$PATH"; return 0; }
+  d=$(zsh -lic 'dirname "$(command -v npm)"' 2>/dev/null | tail -1)
+  [ -n "$d" ] && [ -x "$d/npm" ] && { echo "$d" > "$STATE/node-bin"; PATH="$d:$PATH"; return 0; }
+  for d in "$HOME"/.nvm/versions/node/*/bin /opt/homebrew/opt/node@18/bin /opt/homebrew/bin /usr/local/bin "$HOME/.volta/bin"; do
+    [ -x "$d/npm" ] && { PATH="$d:$PATH"; return 0; }
+  done
+  return 1
+}
+find_npm || echo "[sttm-preview] could not find npm; open Terminal and run: which npm" >&2
 export PATH
 
 log() { echo "[sttm-preview] $*"; echo "$(date '+%F %T') $*" >> "$STATE/log.txt"; }

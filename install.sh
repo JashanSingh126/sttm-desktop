@@ -28,6 +28,9 @@ cat > "$PL" <<EOF
 </dict></plist>
 EOF
 mkdir -p "$HOME/.sttm-preview"
+# Remember where your Terminal finds npm (nvm, Homebrew...), for the background checks.
+NB=$(zsh -lic 'dirname "$(command -v npm)"' 2>/dev/null | tail -1 || true)
+[ -n "$NB" ] && [ -x "$NB/npm" ] && echo "$NB" > "$HOME/.sttm-preview/node-bin"
 launchctl unload "$PL" 2>/dev/null || true
 launchctl load "$PL"
 echo "Installed. Opening the current preview now (first build takes about a minute)..."
