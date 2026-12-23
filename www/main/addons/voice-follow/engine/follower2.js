@@ -79,8 +79,8 @@ const DEFAULTS = {
   antScore: 0.5, // the match inside the current pangti must be at least this good (per letter)
   antShort: 10, // a pangti this short (letters) needs no earlier fix inside it first
 };
-// Early pangti change, for a Bani that is read only (never a sung Bani or Aarti, where a line is
-// repeated, and never Akhand Paath: see earlyFrom). A choice in the Autopilot menu, off by default.
+// Early pangti change, for a Bani that is read, and for Asa di Vaar and Aarti within a section
+// (never Akhand Paath: see earlyFrom). A choice in the Autopilot menu, off by default.
 // Words:
 //   0  as always: the next pangti goes up once its own first letters are heard
 //   1  the next pangti goes up while the current one's last word is heard
@@ -546,8 +546,8 @@ class FollowerV2 {
   // word(s) are being heard, and the pangti was really being read (a fix inside it before
   // that, unless it is a short one), the next pangti goes up. Returns that pangti, or -1.
   earlyFrom(Lc) {
-    // Read Banis only: never a sung Bani or Aarti, and never Akhand Paath (not measured there).
-    const words = this.readBani && !this.c.akhand ? earlyWords : 0;
+    // Never Akhand Paath (not measured there).
+    const words = this.c.akhand ? 0 : earlyWords;
     if (!words) return -1;
     const { c, cur } = this;
     if (this.prog.line !== cur) this.prog = { line: cur, mid: false };
@@ -566,6 +566,9 @@ class FollowerV2 {
     }
     const nx = this.nextSaid(cur);
     if (nx < 0) return -1;
+    // Sung (Asa di Vaar, Aarti): the last pangti of a section, with a row that is not sung after
+    // it, is often held or sung again for 10-20 s, so it is left by the usual step.
+    if (!this.readBani && nx !== cur + 1) return -1;
     // A stop in between: the same hearing for a few more windows first.
     if (earlyWait) {
       this.prog.held = (this.prog.held || 0) + 1;

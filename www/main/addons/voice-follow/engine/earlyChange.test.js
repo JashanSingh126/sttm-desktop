@@ -75,11 +75,27 @@ test('the reader reads the pangti again: back to it', () => {
   assert.strictEqual(r && r.lineIndex, 0);
 });
 
-test('a sung Bani is never changed early', () => {
-  setEarlyChange(2);
-  const f = make({ baniId: 90 });
-  hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ');
-  assert.strictEqual(hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ ਐਤਵਾਰ').lineIndex, 0);
+// Asa di Vaar (90) and Aarti (22) are sung: early within a section, never across its end.
+[90, 22].forEach((baniId) => {
+  test(`sung Bani ${baniId}: the next pangti of the same section goes up early`, () => {
+    setEarlyChange(2);
+    const f = make({ baniId });
+    hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ');
+    assert.strictEqual(hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰ').lineIndex, 1);
+  });
+
+  test(`sung Bani ${baniId}: the last pangti of a section is left by the usual step`, () => {
+    // a row that is not sung (no letters) between the two sections
+    const rows = [LINES[0], { verseId: 150, text: '॥', words: [] }, LINES[1], LINES[2]];
+    const last = (opts) => {
+      const f = new FollowerV2(null, rows, { startAt: true, startLine: 0, ...opts });
+      hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ');
+      return hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ ਐਤ').lineIndex;
+    };
+    setEarlyChange(2);
+    assert.strictEqual(last({ baniId }), 0);
+    assert.strictEqual(last({ baniId: 2 }), 2); // read Paath passes over the row, as before
+  });
 });
 
 test('the last pangti has nothing after it', () => {
@@ -87,13 +103,6 @@ test('the last pangti has nothing after it', () => {
   const f = make({ startLine: 2 });
   hear(f, 'ਜੂਨ ਜੁਲਾਈ');
   assert.strictEqual(hear(f, 'ਜੂਨ ਜੁਲਾਈ ਅਗਸਤ ਸਤੰਬਰ ਅਕਤੂਬਰ').lineIndex, 2);
-});
-
-test('Aarti is never changed early', () => {
-  setEarlyChange(2);
-  const f = make({ baniId: 22 });
-  hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ');
-  assert.strictEqual(hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ ਐਤ').lineIndex, 0);
 });
 
 test('Akhand Paath follows exactly as with the choice at Normal', () => {

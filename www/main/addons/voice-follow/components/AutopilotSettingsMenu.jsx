@@ -181,7 +181,7 @@ const AutopilotSettingsMenu = () => {
             on={!!akhandpatt}
             onChange={setScrollMode}
           />
-          {/* When the next pangti goes up in read Paath: the sangat's own choice. Normal is
+          {/* When the next pangti goes up in Paath, Asa di Vaar and Aarti: the sangat's own choice. Normal is
               Autopilot as it always was. */}
           <div className="vf-pick" title={t('PAATH_EARLY_TIP')}>
             <div className="vf-pick-head">
