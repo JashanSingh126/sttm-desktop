@@ -34,9 +34,9 @@ jobs:
         run: npx electron-builder --linux dir --x64 --publish never
       - name: Native modules and layout
         run: |
-          find dist/linux-unpacked -name "*.node" | head -40
-          ls dist/linux-unpacked dist/linux-unpacked/resources dist/linux-unpacked/resources/voice-follow
-          tar -C dist -czf linux-unpacked.tar.gz linux-unpacked
+          find builds/linux-unpacked -name "*.node" | head -40
+          ls builds/linux-unpacked builds/linux-unpacked/resources builds/linux-unpacked/resources/voice-follow
+          tar -C builds -czf linux-unpacked.tar.gz linux-unpacked
           ls -la linux-unpacked.tar.gz
       - uses: actions/upload-artifact@v4
         with:
