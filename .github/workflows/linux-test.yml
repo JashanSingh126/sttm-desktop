@@ -1,0 +1,45 @@
+# Test build only (fork): the Linux app folder for 64-bit Intel/AMD, without the speech model
+# (added afterwards on the build machine). Nothing is published or released.
+name: Linux test build
+on:
+  push:
+    branches: [vf-linux-test-build]
+  workflow_dispatch:
+jobs:
+  build-linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python3 -m pip install --upgrade pip setuptools wheel
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '18.18.0'
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y build-essential libavahi-compat-libdnssd-dev libpng-dev libasound2-dev
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+      - name: Build js and css
+        run: |
+          npx babel ./www/main -d ./www/js
+          npm run build-css
+      - name: Placeholders for the speech model (replaced after the build)
+        run: |
+          mkdir -p build-resources/voice-follow/speech-pack
+          echo placeholder > build-resources/voice-follow/speech-pack/PLACEHOLDER
+          echo placeholder > build-resources/voice-follow/yamnet.onnx
+      - name: Package the app folder
+        run: npx electron-builder --linux dir --x64 --publish never
+      - name: Native modules and layout
+        run: |
+          find dist/linux-unpacked -name "*.node" | head -40
+          ls dist/linux-unpacked dist/linux-unpacked/resources dist/linux-unpacked/resources/voice-follow
+          tar -C dist -czf linux-unpacked.tar.gz linux-unpacked
+          ls -la linux-unpacked.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-unpacked-x64
+          path: linux-unpacked.tar.gz
+          retention-days: 3
